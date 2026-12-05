@@ -14,8 +14,8 @@ if not exist build\MouseSplit-cli.exe (
 )
 if not exist dist mkdir dist
 if errorlevel 1 goto failed
-set "mouse_split_archive=dist\MouseSplit-0.3.1-win-x64.zip"
-set "mouse_split_binary=dist\MouseSplit-0.3.1-win-x64.exe"
+set "mouse_split_archive=dist\MouseSplit-0.3.2-win-x64.zip"
+set "mouse_split_binary=dist\MouseSplit-0.3.2-win-x64.exe"
 copy /b /y "build\MouseSplit.exe" "%mouse_split_binary%" >nul
 if errorlevel 1 goto failed
 tar.exe -a -cf "%mouse_split_archive%" LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md docs -C build MouseSplit.exe MouseSplit-cli.exe

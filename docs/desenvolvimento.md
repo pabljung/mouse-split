@@ -1,14 +1,16 @@
 # Guia de desenvolvimento
 
-O projeto usa C++17, MSVC x64 e Windows SDK. Instale o workload **Desktop development with C++**. O script localiza o Build Tools ou usa o ambiente de um **x64 Native Tools Command Prompt for Visual Studio**.
+Instale o workload **Desktop development with C++**, CMake 3.25 ou mais recente e o kit Qt 6 para MSVC x64 com Qt Quick e Qt Quick Controls. A CI usa Qt 6.12.1. A configuração mínima é Qt 6.8. [Qt para Windows](https://doc.qt.io/qt-6.12/windows.html)
 
 ```powershell
-.\build.cmd
-.\build.cmd --test
-.\build.cmd --analyze
+cmake -S . -B build/qt -A x64 -DCMAKE_PREFIX_PATH=C:/Qt/6.12.1/msvc2022_64
+cmake --build build/qt --config Release --parallel
+ctest --test-dir build/qt -C Release --output-on-failure
 ```
 
-O aplicativo desktop fica em `build\MouseSplit.exe`. A compilação local também inclui `build\MouseSplit-cli.exe` para reproduzir inventário, observação e `--desktop` em diagnósticos de desenvolvimento. As opções de compilação usam `/W4 /WX` e vinculam o runtime C++ estaticamente. Os testes cobrem geometria, arbitragem, inventário Win32, janela de diagnóstico e início e fim da observação. A entrega de eventos a aplicativos reais exige o roteiro físico. [Validação assistida](testing/sessao-assistida.md)
+Com o gerador Visual Studio, os executáveis ficam em `build/qt/Release`. Para abrir `MouseSplit.exe` diretamente da compilação, inclua a pasta `bin` do kit Qt no `PATH` ou use o ZIP portátil. O teste `qt-gui` verifica o QML, a associação, a leitura das preferências gravadas em uma pasta temporária e o ciclo de observação. A CLI oferece `--inventory`, `--observe`, `--desktop` e replay. O procedimento físico cobre a entrega de eventos a aplicativos reais. [Validação assistida](testing/sessao-assistida.md)
+
+Para testar a interface Win32 de referência e o motor sem o SDK do Qt, use `build.cmd --test` e `build.cmd --analyze`. Também é possível configurar o CMake com `-DMOUSESPLIT_QT=OFF -DMOUSESPLIT_LEGACY_GUI=ON`. Preserve a implementação de referência enquanto a validação física da nova interface estiver pendente.
 
 ## Saídas e diagnóstico
 
@@ -19,10 +21,10 @@ Em Switched, `submitted` conta registros inseridos por SendInput, `own` callback
 ## Geração de artefatos
 
 ```powershell
-.\build.cmd --test
-.\build.cmd --analyze
-.\package.cmd
-Get-FileHash .\dist\MouseSplit-0.3.1-win-x64.zip -Algorithm SHA256
+.\package-qt.ps1 -BuildDirectory build/qt
+Get-FileHash .\dist\MouseSplit-0.5.0-qt-win-x64.zip -Algorithm SHA256
 ```
 
-A CI executa compilação, testes e análise estática no Windows e disponibiliza o ZIP como artefato do workflow. Para publicar uma prévia, os mantenedores devem criar uma release marcada como **pre-release**, anexar o ZIP e seu SHA-256 e incluir o recorte de compatibilidade efetivamente validado. Uma release estável depende do resultado do roteiro físico. O pacote portátil está disponível antes da decisão sobre um instalador.
+O CMake usa a ferramenta de implantação do Qt para reunir DLLs, plugins de plataforma e módulos QML. O script imprime o caminho da pasta pronta para executar e grava o ZIP e o SHA-256 em `dist/`. Verifique o executável a partir de uma pasta extraída com o SDK ausente do `PATH`. [Implantação do Qt para Windows](https://doc.qt.io/qt-6.12/windows-deployment.html)
+
+O projeto é MIT. A aplicação vincula dinamicamente os componentes Qt de código aberto sob LGPL v3. O pacote acompanha as licenças LGPL e GPL v3 e o aviso da versão exata. Para uma publicação, disponibilize o código-fonte correspondente dos módulos Qt efetivamente incluídos, com os avisos e scripts de compilação aplicáveis, junto do binário. Preserve a possibilidade de substituir as DLLs e depurar modificações. Inclua o SHA-256 e a cobertura de compatibilidade verificada no texto da prévia. [Obrigações da LGPL segundo o Qt](https://www.qt.io/development/open-source-lgpl-obligations)

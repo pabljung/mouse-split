@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace ms {
 
@@ -22,8 +23,12 @@ struct Bounds {
 bool contains(Bounds bounds, Point point);
 Point center(Bounds bounds);
 Point move_relative(Point point, Point delta, Bounds target);
+bool contains_any(const std::vector<Bounds>& allowed, Point point);
+Point clamp_allowed(Point point, const std::vector<Bounds>& allowed);
+Point move_relative_allowed(Point point, Point delta, const std::vector<Bounds>& allowed);
 Point from_absolute(Point normalized, Bounds desktop);
 Point to_absolute(Point point, Bounds desktop);
+Point project_position(Point point, Bounds source, Bounds target);
 
 enum class Button : unsigned { left, right, middle, x1, x2, count };
 constexpr unsigned button_count = static_cast<unsigned>(Button::count);
@@ -61,6 +66,7 @@ constexpr unsigned button_bit(Button button) {
 
 class Router {
 public:
+    bool accepts(std::size_t device) const noexcept;
     Dispatch plan(std::size_t device, MouseFrame frame) const;
     void commit(std::size_t device, Action action);
     Dispatch releases() const;

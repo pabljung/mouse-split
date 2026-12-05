@@ -1,5 +1,7 @@
 #include "diagnostic_log.hpp"
 #include "diagnostic_steps.hpp"
+#include "controller.hpp"
+#include "interceptor.hpp"
 #include "preferences.hpp"
 #include "session.hpp"
 #include "ui_style.hpp"
@@ -12,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <cwchar>
 #include <exception>
@@ -44,12 +47,13 @@ enum Control : int {
     steps_id, begin_id, pass_id, fail_id, blocked_id, export_id,
     profile_id, add_profile_id, device_name_id, sensitivity_id, swap_id, color_id,
     save_device_id, theme_id, startup_id, profile_name_id, rename_profile_id,
-    delete_profile_id, overview_page_id, settings_page_id, diagnostics_page_id, settings_mouse_id
+    delete_profile_id, overview_page_id, settings_page_id, diagnostics_page_id, settings_mouse_id, quick_id
 };
 
 enum class Page { overview, settings, diagnostics };
 
 struct MouseRow {
+    std::size_t number = 0;
     std::size_t monitor = 0;
     bool assigned = false;
     bool seen = false;
@@ -97,13 +101,15 @@ std::wstring coordinates(Point point) {
 
 class DiagnosticWindow {
 public:
-    explicit DiagnosticWindow(HINSTANCE instance, bool smoke) : instance_(instance), smoke_(smoke) {}
+    explicit DiagnosticWindow(HINSTANCE instance, bool smoke)
+        : instance_(instance), smoke_(smoke), controller_(instance) {}
 
     ~DiagnosticWindow() {
         stop_ = true;
         if (worker_.joinable()) {
             worker_.join();
         }
+        watch_mice(false);
         close_labels();
         if (font_) {
             DeleteObject(font_);
@@ -168,6 +174,8 @@ public:
         }
         populate_profiles();
         apply_theme();
+        watch_mice(true);
+        native_status();
         refresh();
         if (!preferences_status_.empty()) {
             SetWindowTextW(status_, preferences_status_.c_str());
@@ -189,13 +197,13 @@ public:
                 assign();
                 identify();
                 begin_step();
-                start_session();
+                start_session(0);
             } else {
                 return 0; // Layout still exercised when there is no test inventory.
             }
         } else {
             ShowWindow(window_, show == SW_HIDE ? SW_SHOWNORMAL : show);
-            SetFocus(refresh_);
+            SetFocus(devices_.empty() ? navigation_.front() : mice_);
         }
 
         MSG message{};
@@ -263,7 +271,7 @@ private:
         navigation_[0] = button(L"Visão geral", overview_page_id);
         navigation_[1] = button(L"Configurações", settings_page_id);
         navigation_[2] = button(L"Diagnóstico", diagnostics_page_id);
-        status_ = child(L"STATIC", L"Entrada nativa", SS_LEFT);
+        status_ = child(L"STATIC", L"", SS_LEFT);
         desktop_ = child(L"EDIT", L"", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL |
                          WS_TABSTOP);
         refresh_ = button(L"&Atualizar", refresh_id);
@@ -273,7 +281,8 @@ private:
             SendMessageW(mode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
         }
         SendMessageW(mode_, CB_SETCURSEL, 0, 0);
-        start_ = button(L"I&niciar", start_id);
+        start_ = button(L"I&niciar teste", start_id);
+        quick_ = button(L"Mostrar cursores", quick_id);
         stop_button_ = button(L"&Restaurar entrada", stop_id);
         mice_ = list(mice_id);
         map_ = child(map_class, L"", WS_TABSTOP);
@@ -322,7 +331,7 @@ private:
         }
         SendMessageW(theme_, CB_SETCURSEL, 0, 0);
         startup_ = checkbox(L"Iniciar com Windows", startup_id);
-        columns(mice_, {L"Coleção", L"Nome", L"Tela", L"Posição", L"Mov.",
+        columns(mice_, {L"Mouse", L"Nome", L"Tela", L"Posição", L"Mov.",
                         L"Bot.", L"Roda", L"Estado"});
         columns(screens_, {L"Tela", L"Resolução", L"Escala", L"Origem"});
         set_font();
@@ -523,7 +532,7 @@ private:
         const int right = (std::max)(860, logical(client.right)) - margin;
         constexpr std::array<const wchar_t*, 3> headlines{L"Visão geral", L"Configurações", L"Diagnóstico"};
         constexpr std::array<const wchar_t*, 3> captions{
-            L"Associe seus mouses aos monitores.",
+            L"Os mouses aparecem ao conectar.",
             L"Gerencie perfis, dispositivos e aparência.",
             L"Acompanhe a captura e exporte os eventos.",
         };
@@ -536,19 +545,16 @@ private:
         ui::rounded(dc, box(right - 298, 51, right - 290, 59), scale(7),
                     palette_.success, palette_.success);
         if (page_ == Page::overview) {
-            section(dc, content_left, 113, right, 175);
-            detail(dc, left, 132, left + 64, L"Modo");
-            section(dc, content_left, 188, right, 413);
-            title(dc, left, 199, right - 250, L"Monitores");
-            detail(dc, left, 224, right - 250, L"Arraste um mouse para o monitor desejado.");
-            section(dc, content_left, 427, right, 697);
-            title(dc, left, 438, left + 250, L"Mouses");
+            section(dc, content_left, 113, right, 395);
+            title(dc, left, 126, right - 18, L"Mouses");
+            detail(dc, left, 152, right - 18, L"Mova um mouse para destacar a linha dele.");
             if (devices_.empty()) {
-                detail(dc, left, 506, right - 18, L"Nenhum mouse encontrado.");
+                detail(dc, left, 218, right - 18, L"Nenhum mouse detectado.");
             }
-            detail(dc, left + 95, 440, right - 18, L"Mova um mouse para encontrar sua linha.");
-            draw_table_heading(dc, mice_, left, 465, right - 18);
-            detail(dc, left, 650, left + 114, L"Mouse selecionado");
+            draw_table_heading(dc, mice_, left, 181, right - 18);
+            section(dc, content_left, 412, right, 662);
+            title(dc, left, 423, right - 160, L"Monitores");
+            detail(dc, left, 451, right - 155, L"Arraste um mouse para a tela desejada.");
         } else if (page_ == Page::settings) {
             section(dc, content_left, 142, right, 242);
             title(dc, left, 150, right - 18, L"Perfis");
@@ -603,7 +609,7 @@ private:
         const auto id = static_cast<int>(draw.CtlID);
         const bool nav = id >= overview_page_id && id <= diagnostics_page_id;
         const bool selected = nav && id - overview_page_id == static_cast<int>(page_);
-        const bool primary = id == start_id || id == assign_id || id == save_device_id || id == export_id;
+        const bool primary = id == quick_id || id == start_id || id == save_device_id || id == export_id;
         const bool disabled = (draw.itemState & ODS_DISABLED) != 0;
         const bool pressed = (draw.itemState & ODS_SELECTED) != 0;
         const bool hovered = (SendMessageW(draw.hwndItem, BM_GETSTATE, 0, 0) & BST_HOT) != 0;
@@ -651,9 +657,10 @@ private:
         const bool active = (ListView_GetItemState(draw.hwndItem, row, LVIS_SELECTED) & LVIS_SELECTED) != 0;
         const auto face = active ? palette_.selected : palette_.panel;
         ui::fill(draw.hDC, draw.rcItem, face);
-        if (active) {
+        const bool moving = mice && draw.itemID < rows_.size() && recently_active(rows_[draw.itemID], GetTickCount64());
+        if (active || moving) {
             ui::fill(draw.hDC, {draw.rcItem.left, draw.rcItem.top,
-                      draw.rcItem.left + scale(3), draw.rcItem.bottom}, palette_.accent);
+                      draw.rcItem.left + scale(3), draw.rcItem.bottom}, moving ? palette_.success : palette_.accent);
         }
         ui::fill(draw.hDC, {draw.rcItem.left, draw.rcItem.bottom - 1,
                   draw.rcItem.right, draw.rcItem.bottom}, palette_.border);
@@ -668,15 +675,15 @@ private:
             ListView_GetItemText(draw.hwndItem, row, index, value, static_cast<int>(std::size(value)));
             RECT cell{x + scale(10), draw.rcItem.top, x + width - scale(6), draw.rcItem.bottom};
             if (mice && index == 0 && draw.itemID < device_tuning_.size()) {
-                const auto rgb = cursor_color(draw.itemID, device_tuning_[draw.itemID].color);
+                const auto rgb = device_color(draw.itemID);
                 const auto color = RGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
                 const LONG y = (cell.top + cell.bottom - scale(9)) / 2;
                 ui::rounded(draw.hDC, {cell.left, y, cell.left + scale(9), y + scale(9)},
                             scale(9), color, color);
                 cell.left += scale(18);
             }
-            const bool moving = mice && index == 7 && value[0] == L'●';
-            const auto ink = moving ? palette_.success : active || index < 2 ? palette_.text : palette_.muted;
+            const auto ink = moving && index == 7 ? palette_.success :
+                             active || index < 2 ? palette_.text : palette_.muted;
             ui::label(draw.hDC, cell, value, font_, ink);
             x += width;
         }
@@ -944,6 +951,39 @@ private:
     }
 
     void smoke_checks() {
+        if (!passive_registration_present()) {
+            throw std::runtime_error("Passive Raw Input registration smoke failed");
+        }
+        if (devices_.size() >= 2) {
+            const auto now = GetTickCount64();
+            const auto original_first = rows_[0].active_at;
+            RAWINPUT sample{};
+            sample.header.hDevice = devices_[1].handle;
+            sample.data.mouse.lLastX = 1;
+            observe_mouse(sample, now);
+            if (rows_[0].active_at != original_first || rows_[1].active_at != now) {
+                throw std::runtime_error("Passive per-device input smoke failed");
+            }
+            sample.header.hDevice = devices_[0].handle;
+            sample.data.mouse.ulExtraInformation = injected_marker;
+            observe_mouse(sample, now);
+            if (rows_[0].active_at != original_first) {
+                throw std::runtime_error("Passive injected input smoke failed");
+            }
+            const auto number = rows_[1].number;
+            bool notified = false;
+            controller_.set_wakeup([&notified] { notified = true; });
+            SendMessageW(controller_.passive_window(), WM_INPUT_DEVICE_CHANGE, GIDC_ARRIVAL,
+                         reinterpret_cast<LPARAM>(devices_[1].handle));
+            controller_.set_wakeup({});
+            if (!notified) {
+                throw std::runtime_error("Passive arrival notification smoke failed");
+            }
+            refresh();
+            if (rows_[1].number != number || rows_[1].active_at != now) {
+                throw std::runtime_error("Passive device identity refresh smoke failed");
+            }
+        }
         const std::vector<Monitor> arrangement{
             {{-1200, -900, 0, 1000}, L"vertical", false, L"vertical"},
             {{0, 0, 1920, 1080}, L"primary", true, L"primary"},
@@ -977,11 +1017,12 @@ private:
         const auto visible = [](HWND control) {
             return (GetWindowLongPtrW(control, GWL_STYLE) & WS_VISIBLE) != 0;
         };
-        if (!visible(map_) || visible(desktop_) || visible(profile_)) {
+        if (!visible(map_) || !visible(quick_) || visible(mode_) || visible(desktop_) || visible(profile_)) {
             throw std::runtime_error("Overview navigation smoke failed");
         }
         switch_page(Page::diagnostics);
-        if (visible(map_) || !visible(desktop_) || !visible(mice_)) {
+        if (visible(map_) || visible(quick_) || !visible(mode_) || !visible(desktop_) ||
+            (!devices_.empty() && !visible(mice_))) {
             throw std::runtime_error("Diagnostics navigation smoke failed");
         }
         scroll(SB_BOTTOM);
@@ -1077,7 +1118,7 @@ private:
                 ++count;
                 if (!rows_[mouse].assigned) ++automatic;
                 if (count > 3) continue;
-                const auto rgb = cursor_color(mouse, device_tuning_[mouse].color);
+                const auto rgb = device_color(mouse);
                 const auto color = RGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
                 ui::rounded(dc, {marker, y, marker + scale(7), y + scale(7)}, scale(7), color, color);
                 marker += scale(13);
@@ -1211,13 +1252,14 @@ private:
         auto show = [](bool visible, std::initializer_list<HWND> controls) {
             for (const auto control : controls) ShowWindow(control, visible ? SW_SHOWNA : SW_HIDE);
         };
-        show(page_ == Page::overview, {refresh_, identify_, mode_, start_, map_, target_, assign_});
+        show(page_ == Page::overview, {identify_, quick_, map_, target_, assign_});
         show(page_ == Page::settings, {profile_, profile_name_, add_profile_, rename_profile_,
             delete_profile_, settings_mouse_, device_name_, sensitivity_, swap_, color_, save_device_,
             theme_, startup_});
         show(page_ == Page::diagnostics, {desktop_, native_, steps_, instructions_, begin_, pass_,
-            fail_, blocked_, result_, events_, export_, screens_});
-        show(page_ != Page::settings, {mice_});
+            fail_, blocked_, result_, events_, export_, screens_, refresh_, mode_, start_});
+        show(page_ != Page::overview, {stop_button_});
+        show(page_ != Page::settings && !devices_.empty(), {mice_});
     }
 
     void switch_page(Page page) {
@@ -1226,6 +1268,7 @@ private:
         page_ = page;
         scroll_y_ = 0;
         show_page();
+        update_rows(GetTickCount64());
         layout();
         for (const auto nav : navigation_) InvalidateRect(nav, nullptr, TRUE);
     }
@@ -1235,7 +1278,7 @@ private:
         RECT client{};
         GetClientRect(window_, &client);
         const int width = (std::max)(860, logical(client.right));
-        const int height = page_ == Page::diagnostics ? 1024 : page_ == Page::overview ? 707 : 665;
+        const int height = page_ == Page::diagnostics ? 1024 : page_ == Page::overview ? 680 : 665;
         scroll_limit_ = (std::max)(0, scale(height) - static_cast<int>(client.bottom));
         scroll_y_ = std::clamp(scroll_y_, 0, scroll_limit_);
         for (std::size_t index = 0; index < navigation_.size(); ++index) {
@@ -1247,15 +1290,12 @@ private:
         const int left = content_left + 18;
         place(status_, right - 282, 45, 267, 33);
         if (page_ == Page::overview) {
-            place(mode_, left + 70, 127, 168, 192);
-            place(start_, left + 249, 127, 98, 34);
-            place(stop_button_, right - 194, 127, 176, 34);
-            place(identify_, right - 242, 201, 126, 32);
-            place(refresh_, right - 107, 201, 90, 32);
-            place(map_, left, 244, content - 36, 151);
-            place(mice_, left, 497, content - 36, 134);
-            place(target_, left + 116, 645, 140, 214);
-            place(assign_, left + 266, 645, 140, 34);
+            place(mice_, left, 213, content - 36, 132);
+            place(target_, left, 350, 122, 214);
+            place(assign_, left + 132, 350, 142, 34);
+            place(quick_, right - 168, 350, 150, 34);
+            place(identify_, right - 145, 426, 127, 32);
+            place(map_, left, 481, content - 36, 163);
         } else if (page_ == Page::settings) {
             place(stop_button_, right - 176, 95, 176, 34);
             const int profile_width = (content - 320) / 2;
@@ -1274,6 +1314,9 @@ private:
             place(theme_, left, 582, 194, 166);
             place(startup_, left + 224, 583, 213, 31);
         } else {
+            place(mode_, left, 95, 130, 192);
+            place(start_, left + 139, 95, 100, 34);
+            place(refresh_, right - 108, 142, 90, 26);
             place(desktop_, left, 171, content - 36, 85);
             place(native_, left, 274, content - 36, 70);
             const int step_width = (std::max)(258, (content - 60) * 42 / 100);
@@ -1294,7 +1337,7 @@ private:
         const int table = content - 36;
         const auto weights = page_ == Page::diagnostics
             ? std::array<int, 8>{16, 17, 13, 14, 8, 7, 7, 18}
-            : std::array<int, 8>{20, 26, 17, 16, 0, 0, 0, 21};
+            : std::array<int, 8>{40, 0, 28, 0, 0, 0, 0, 32};
         for (std::size_t index = 0; index < weights.size(); ++index) {
             ListView_SetColumnWidth(mice_, static_cast<int>(index), scale(table * weights[index] / 100));
         }
@@ -1389,12 +1432,72 @@ private:
         }
     }
 
+    void native_status() const noexcept {
+        SetWindowTextW(status_, controller_.watching() ? L"Detecção automática ativa"
+                                                       : L"Detecção automática indisponível");
+    }
+
+    bool watch_mice(bool enabled) noexcept {
+        if (controller_.watching() == enabled) return true;
+        try {
+            if (enabled) {
+                if (controller_.passive_window()) controller_.resume();
+                else controller_.start();
+            } else {
+                controller_.suspend();
+            }
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
+
+    bool passive_registration_present() const {
+        RAWINPUTDEVICE device{};
+        UINT count = 1;
+        return GetRegisteredRawInputDevices(&device, &count, sizeof(device)) == 1 &&
+               device.usUsagePage == 1 && device.usUsage == 2 &&
+               device.hwndTarget == controller_.passive_window() &&
+               (device.dwFlags & RIDEV_INPUTSINK) != 0;
+    }
+
+    static const wchar_t* activity_label(const MouseRow& row, std::uint64_t now) noexcept {
+        if (recently_active(row, now)) return L"● Em uso";
+        return row.active_at ? L"Identificado" : L"Conectado";
+    }
+
+    static bool recently_active(const MouseRow& row, std::uint64_t now) noexcept {
+        return row.active_at && now - row.active_at < 1500;
+    }
+
+    std::wstring mouse_label(std::size_t index) const {
+        return L"Mouse " + std::to_wstring(rows_[index].number);
+    }
+
+    std::uint32_t device_color(std::size_t index) const noexcept {
+        return cursor_color(rows_[index].number - 1, device_tuning_[index].color);
+    }
+
+    void observe_mouse(const RAWINPUT& packet, std::uint64_t now) {
+        controller_.accept_mouse_event(packet.header.hDevice, packet.data.mouse, now);
+        if (controller_.take_activity_changed()) {
+            for (std::size_t index = 0; index < rows_.size() && index < controller_.activity_ms().size(); ++index) {
+                rows_[index].active_at = controller_.activity_ms()[index];
+            }
+        }
+    }
+
     void refresh() {
+        inventory_dirty_ = false;
+        if (dragging_mouse_ >= 0) cancel_drag();
         close_labels();
         desktop_status_ = diagnose_desktop();
         SetWindowTextW(desktop_, desktop_status_.description.c_str());
-        auto devices = enumerate_mice();
-        auto monitors = enumerate_monitors();
+        if (controller_.watching()) controller_.refresh();
+        auto devices = controller_.devices();
+        auto monitors = controller_.monitors();
+        controller_.take_inventory_changed();
+        controller_.take_activity_changed();
         std::vector<DeviceTuning> tuning(devices.size());
         std::vector<unsigned> dpi_values;
         dpi_values.reserve(monitors.size());
@@ -1413,12 +1516,25 @@ private:
         if (shcore) {
             FreeLibrary(shcore);
         }
+        const int selected = ListView_GetNextItem(mice_, -1, LVNI_SELECTED);
+        int next_selected = 0;
         std::vector<MouseRow> rows(devices.size());
         for (std::size_t index = 0; index < devices.size(); ++index) {
-            if (!monitors.empty()) {
-                rows[index].monitor = index % monitors.size();
+            auto& row = rows[index];
+            const auto& device = devices[index];
+            const auto previous = std::find_if(devices_.begin(), devices_.end(), [&device](const Device& old) {
+                return device.path.empty() ? old.handle == device.handle : old.path == device.path;
+            });
+            const auto old_index = static_cast<std::size_t>(previous - devices_.begin());
+            if (previous != devices_.end()) {
+                if (device.handle == previous->handle) row = rows_[old_index];
+                if (static_cast<int>(old_index) == selected) next_selected = static_cast<int>(index);
             }
-            const auto saved = profile_settings().devices.find(devices[index].path);
+            row.number = controller_.device_numbers()[index];
+            row.active_at = controller_.activity_ms()[index];
+            row.assigned = false;
+            row.monitor = monitors.empty() ? 0 : (row.number - 1) % monitors.size();
+            const auto saved = profile_settings().devices.find(device.path);
             if (saved != profile_settings().devices.end()) {
                 tuning[index] = saved->second.tuning;
                 const auto matching = std::find_if(monitors.begin(), monitors.end(),
@@ -1426,25 +1542,19 @@ private:
                         return monitor_key(monitor) == saved->second.monitor;
                     });
                 if (matching != monitors.end()) {
-                    rows[index].monitor = static_cast<std::size_t>(matching - monitors.begin());
-                    rows[index].assigned = true;
+                    row.monitor = static_cast<std::size_t>(matching - monitors.begin());
+                    row.assigned = true;
                 }
             }
-            if (rows[index].assigned) {
-                continue;
-            }
-            for (std::size_t old = 0; old < devices_.size(); ++old) {
-                if (devices_[old].path != devices[index].path || !rows_[old].assigned) {
-                    continue;
-                }
-                const auto& old_name = monitors_[rows_[old].monitor].name;
+            if (!row.assigned && previous != devices_.end() && rows_[old_index].assigned &&
+                rows_[old_index].monitor < monitors_.size()) {
+                const auto before = monitor_key(monitors_[rows_[old_index].monitor]);
                 const auto found = std::find_if(monitors.begin(), monitors.end(),
-                    [&old_name](const Monitor& monitor) { return monitor.name == old_name; });
+                    [&before](const Monitor& monitor) { return monitor_key(monitor) == before; });
                 if (found != monitors.end()) {
-                    rows[index].monitor = static_cast<std::size_t>(found - monitors.begin());
-                    rows[index].assigned = true;
+                    row.monitor = static_cast<std::size_t>(found - monitors.begin());
+                    row.assigned = true;
                 }
-                break;
             }
         }
         devices_ = std::move(devices);
@@ -1457,7 +1567,7 @@ private:
         SendMessageW(target_, CB_RESETCONTENT, 0, 0);
         SendMessageW(settings_mouse_, CB_RESETCONTENT, 0, 0);
         for (std::size_t index = 0; index < devices_.size(); ++index) {
-            const auto name = L"Mouse " + std::to_wstring(index + 1);
+            const auto name = mouse_label(index);
             insert_row(mice_, static_cast<int>(index), name);
             SendMessageW(settings_mouse_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name.c_str()));
         }
@@ -1478,13 +1588,17 @@ private:
                 coordinates({bounds.left, bounds.top}) + L" — " + coordinates({bounds.right, bounds.bottom}));
         }
         if (!devices_.empty()) {
-            ListView_SetItemState(mice_, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+            ListView_SetItemState(mice_, next_selected, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+            SendMessageW(settings_mouse_, CB_SETCURSEL, next_selected, 0);
+            SendMessageW(target_, CB_SETCURSEL, rows_[static_cast<std::size_t>(next_selected)].monitor, 0);
         }
         note(desktop_status_.description);
         update_rows(GetTickCount64());
         invalidate_map();
         load_selected_device();
         update_buttons();
+        show_page();
+        InvalidateRect(window_, nullptr, TRUE);
     }
 
     std::size_t selection(HWND combo_box) const {
@@ -1513,7 +1627,7 @@ private:
         row.monitor = monitor;
         row.assigned = true;
         row.seen = false;
-        note(L"Mouse " + std::to_wstring(source + 1) + L" associado à tela " +
+        note(mouse_label(source) + L" associado à tela " +
              std::to_wstring(monitor + 1));
         SendMessageW(target_, CB_SETCURSEL, monitor, 0);
         update_rows(GetTickCount64());
@@ -1529,7 +1643,7 @@ private:
         const auto index = static_cast<std::size_t>(selected);
         const auto found = profile_settings().devices.find(devices_[index].path);
         const std::wstring name = found != profile_settings().devices.end() && !found->second.name.empty()
-            ? found->second.name : L"Mouse " + std::to_wstring(index + 1);
+            ? found->second.name : mouse_label(index);
         SetWindowTextW(device_name_, name.c_str());
         SetWindowTextW(sensitivity_, std::to_wstring(device_tuning_[index].sensitivity_milli / 10).c_str());
         SendMessageW(swap_, BM_SETCHECK, device_tuning_[index].swap_buttons ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -1780,12 +1894,13 @@ private:
         labels_.clear();
     }
 
-    void start_session() {
-        if (worker_.joinable() || devices_.empty() || monitors_.empty()) {
+    void start_session(std::size_t selected) {
+        if (worker_.joinable()) return;
+        if (inventory_dirty_) refresh();
+        if (devices_.empty() || monitors_.empty()) {
             return;
         }
         close_labels();
-        const auto selected = selection(mode_);
         RunConfig config{modes[selected], smoke_ ? 3u : durations[selected], devices_, monitors_, {}};
         if (config.mode != RunMode::observe) {
             desktop_status_ = diagnose_desktop();
@@ -1811,11 +1926,18 @@ private:
             const auto& row = rows_[index];
             config.mapping.push_back(row.monitor);
             config.tuning.push_back(device_tuning_[index]);
+            config.tuning.back().color = device_color(index);
         }
         for (std::size_t index = 0; index < rows_.size(); ++index) {
             rows_[index].seen = false;
-            note(L"Mouse " + std::to_wstring(index + 1) + L" → Tela " +
-                 std::to_wstring(rows_[index].monitor + 1));
+            note(mouse_label(index) + L" → Tela " + std::to_wstring(rows_[index].monitor + 1) +
+                 L" · origem no log " + std::to_wstring(index + 1));
+        }
+        note(std::wstring(L"Modo solicitado · ") + mode_names[selected]);
+        // Raw Input allows one recipient per mouse usage in this process.
+        if (!watch_mice(false)) {
+            SetWindowTextW(status_, L"Não foi possível trocar a captura de entrada.");
+            return;
         }
         stop_ = false;
         done_ = false;
@@ -1825,27 +1947,31 @@ private:
         failed_session_ = false;
         last_stop_message_.clear();
         SetWindowTextW(status_, L"Preparando a sessão…");
-        note(std::wstring(L"Modo solicitado · ") + mode_names[selected]);
-        worker_ = std::thread([this, config = std::move(config)] {
-            try {
-                const int outcome = run_session(config, stop_, [this](RunEvent event) {
-                    trace_.add(std::move(event));
-                });
-                worker_outcome_ = outcome;
-            } catch (...) {
-                worker_outcome_ = 1;
-                try {
-                    RunEvent failure;
-                    failure.kind = EventKind::error;
-                    failure.message = L"Falha inesperada na thread de captura.";
-                    trace_.add(std::move(failure));
-                } catch (...) {
-                    // Recovery cannot depend on the diagnostic log accepting new data.
-                }
-            }
-            done_ = true;
-        });
+        try {
+            worker_ = std::thread([this, config = std::move(config)] { run_worker(config); });
+        } catch (...) {
+            starting_ = false;
+            watch_mice(true);
+            throw;
+        }
         update_buttons();
+    }
+
+    void run_worker(const RunConfig& config) noexcept {
+        try {
+            worker_outcome_ = run_session(config, stop_, [this](RunEvent event) { trace_.add(std::move(event)); });
+        } catch (...) {
+            worker_outcome_ = 1;
+            try {
+                RunEvent failure;
+                failure.kind = EventKind::error;
+                failure.message = L"Falha inesperada na thread de captura.";
+                trace_.add(std::move(failure));
+            } catch (...) {
+                // Recovery cannot depend on the diagnostic log accepting new data.
+            }
+        }
+        done_ = true;
     }
 
     void restore() {
@@ -1853,8 +1979,11 @@ private:
         if (worker_.joinable() && !already_requested) {
             note(L"Restauração solicitada na janela.");
         }
-        SetWindowTextW(status_, worker_.joinable() ? L"Restaurando entrada nativa…"
-                                                  : L"Entrada nativa · sessão inativa");
+        if (worker_.joinable()) {
+            SetWindowTextW(status_, L"Restaurando entrada nativa…");
+        } else {
+            native_status();
+        }
     }
 
     void update_buttons() const {
@@ -1862,6 +1991,8 @@ private:
         EnableWindow(refresh_, idle);
         EnableWindow(mode_, idle);
         EnableWindow(start_, idle && !devices_.empty() && !monitors_.empty());
+        EnableWindow(quick_, !idle || (!devices_.empty() && !monitors_.empty()));
+        SetWindowTextW(quick_, idle ? L"Mostrar cursores" : L"Parar");
         EnableWindow(identify_, idle && !monitors_.empty());
         EnableWindow(target_, idle && !devices_.empty() && !monitors_.empty());
         EnableWindow(assign_, idle && !devices_.empty() && !monitors_.empty());
@@ -1886,16 +2017,17 @@ private:
             const auto& data = rows_[index];
             const int row = static_cast<int>(index);
             const auto named = profile_settings().devices.find(devices_[index].path);
-            set_cell(mice_, row, 1, named == profile_settings().devices.end() ||
-                                     named->second.name.empty() ? L"—" : named->second.name);
-            set_cell(mice_, row, 2, monitors_.empty() ? L"—" : std::to_wstring(data.monitor + 1) +
-                                                           (data.assigned ? L"" : L" (auto)"));
+            const auto name = named == profile_settings().devices.end() ? L"" : named->second.name;
+            set_cell(mice_, row, 0, page_ == Page::overview && !name.empty() ? name : mouse_label(index));
+            set_cell(mice_, row, 2, monitors_.empty() ? L"—" : L"Tela " + std::to_wstring(data.monitor + 1) +
+                                                           (data.assigned ? L"" : L" · auto"));
+            set_cell(mice_, row, 7, activity_label(data, now));
+            if (page_ != Page::diagnostics) continue;
+            set_cell(mice_, row, 1, name.empty() ? L"—" : name);
             set_cell(mice_, row, 3, data.seen ? coordinates(data.position) : L"—");
             set_cell(mice_, row, 4, std::to_wstring(data.movements));
             set_cell(mice_, row, 5, std::to_wstring(data.buttons));
             set_cell(mice_, row, 6, std::to_wstring(data.wheels));
-            set_cell(mice_, row, 7, data.active_at && now - data.active_at < 1000 ? L"● Em uso"
-                                                                                  : L"Conectado");
         }
     }
 
@@ -1969,13 +2101,15 @@ private:
             starting_ = false;
             started_ms_ = GetTickCount64();
             native_known_ = false;
-            for (auto& row : rows_) {
-                const RECT bounds = monitors_[row.monitor].bounds;
-                row.position = center({bounds.left, bounds.top, bounds.right, bounds.bottom});
-                row.seen = true;
-            }
             if (smoke_) {
                 smoke_started_ = true;
+            }
+            break;
+        case EventKind::mapped_position:
+            totals_.submitted += event.submitted;
+            if (event.device < rows_.size()) {
+                rows_[event.device].position = event.position;
+                rows_[event.device].seen = true;
             }
             break;
         case EventKind::stopped:
@@ -2042,7 +2176,8 @@ private:
         std::vector<const RunEvent*> visible;
         for (const auto& event : latest.events) {
             use(event);
-            if (event.kind != EventKind::hooks && event.kind != EventKind::native_position) {
+            if (event.kind != EventKind::hooks && event.kind != EventKind::native_position &&
+                event.kind != EventKind::mapped_position) {
                 visible.push_back(&event);
             }
         }
@@ -2089,6 +2224,15 @@ private:
 
     void tick() {
         consume();
+        controller_.poll();
+        if (controller_.watching() && controller_.take_inventory_changed()) inventory_dirty_ = true;
+        if (controller_.watching()) controller_.take_activity_changed();
+        if (controller_.watching() && !inventory_dirty_ &&
+            controller_.devices().size() == rows_.size()) {
+            for (std::size_t index = 0; index < rows_.size(); ++index) {
+                rows_[index].active_at = controller_.activity_ms()[index];
+            }
+        }
         const auto now = GetTickCount64();
         if (!labels_.empty() && now >= labels_until_) {
             close_labels();
@@ -2102,6 +2246,12 @@ private:
                 : last_stop_message_;
             SetWindowTextW(status_, (L"Entrada nativa · " + text).c_str());
             update_buttons();
+            if (!closing_) {
+                const bool resumed = watch_mice(true);
+                refresh();
+                if (!resumed) native_status();
+                if (smoke_ && (!resumed || !passive_registration_present())) worker_outcome_ = 1;
+            }
             if (smoke_) {
                 verdict(L"Bloqueado");
                 save_csv(std::filesystem::path(L"smoke-diagnostic.csv"));
@@ -2124,6 +2274,7 @@ private:
                 if (control_text(status_) != status) SetWindowTextW(status_, status.c_str());
             }
         }
+        if (!worker_.joinable() && inventory_dirty_) refresh();
         if (smoke_) {
             if (smoke_started_ && now - started_ms_ >= 400) {
                 restore();
@@ -2133,7 +2284,7 @@ private:
                 return;
             }
         }
-        sample_native();
+        if (worker_.joinable() || page_ == Page::diagnostics) sample_native();
         update_rows(now);
         if (worker_.joinable()) {
             invalidate_map();
@@ -2215,10 +2366,17 @@ private:
             }
         } else if (notification == BN_CLICKED) {
             switch (id) {
-            case refresh_id: if (!worker_.joinable()) refresh(); break;
+            case refresh_id:
+                if (!worker_.joinable()) {
+                    watch_mice(true);
+                    native_status();
+                    refresh();
+                }
+                break;
             case identify_id: if (!worker_.joinable()) identify(); break;
             case assign_id: if (!worker_.joinable()) assign(); break;
-            case start_id: start_session(); break;
+            case start_id: start_session(selection(mode_)); break;
+            case quick_id: if (worker_.joinable()) restore(); else start_session(0); break;
             case stop_id: restore(); break;
             case begin_id: begin_step(); break;
             case pass_id: verdict(L"Aprovado"); break;
@@ -2425,6 +2583,7 @@ private:
                 return TRUE;
             case WM_DESTROY:
                 self->stop_ = true;
+                self->watch_mice(false);
                 self->remove_tray();
                 PostQuitMessage(self->smoke_ && (!self->smoke_started_ || self->worker_outcome_ != 0 ||
                     self->totals_.blocked || self->totals_.submitted) ? 1 : 0);
@@ -2450,12 +2609,14 @@ private:
 
     HINSTANCE instance_;
     bool smoke_;
+    InputController controller_;
     bool closing_ = false;
     bool starting_ = false;
     bool failed_session_ = false;
     bool smoke_started_ = false;
     bool native_known_ = false;
     bool count_gap_ = false;
+    bool inventory_dirty_ = false;
     UINT dpi_ = 96;
     int scroll_y_ = 0;
     int scroll_limit_ = 0;
@@ -2479,6 +2640,7 @@ private:
     HWND identify_ = nullptr;
     HWND mode_ = nullptr;
     HWND start_ = nullptr;
+    HWND quick_ = nullptr;
     HWND stop_button_ = nullptr;
     HWND mice_ = nullptr;
     HWND map_ = nullptr;
@@ -2554,7 +2716,9 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR comm
         DiagnosticWindow app(instance, smoke);
         return app.run(show);
     } catch (const std::exception& exception) {
-        if (!smoke) {
+        if (smoke) {
+            std::fprintf(stderr, "GUI smoke: %s\n", exception.what());
+        } else {
             MessageBoxA(nullptr, exception.what(), "MouseSplit", MB_OK | MB_ICONERROR);
         }
         return 1;

@@ -57,6 +57,7 @@ void inventory(const std::vector<ms::Device>& devices, const std::vector<ms::Mon
         std::wprintf(L"  Display %zu: %ls [%ld,%ld -> %ld,%ld)%ls\n",
                      index + 1, monitor.name.c_str(), bounds.left, bounds.top,
                      bounds.right, bounds.bottom, monitor.primary ? L" primary" : L"");
+        if (monitor.refresh_hz) std::wprintf(L"    Refresh: %u Hz\n", monitor.refresh_hz);
     }
 }
 

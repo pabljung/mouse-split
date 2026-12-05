@@ -18,7 +18,7 @@ if /i "%~1"=="--analyze" set "mouse_split_flags=%mouse_split_flags% /analyze"
 set "mouse_split_core=..\src\session.cpp ..\src\desktop.cpp ..\src\engine.cpp ..\src\input_model.cpp ..\src\inventory.cpp ..\src\interceptor.cpp ..\src\overlay.cpp ..\src\preferences.cpp"
 set "mouse_split_link=user32.lib gdi32.lib wtsapi32.lib shell32.lib ole32.lib advapi32.lib uuid.lib /MANIFEST:EMBED /MANIFESTUAC:NO /MANIFESTINPUT:..\src\MouseSplit.manifest"
 cl.exe %mouse_split_flags% /Fe:MouseSplit.exe ^
-    ..\src\gui.cpp ..\src\diagnostic_log.cpp %mouse_split_core% ^
+    ..\src\gui.cpp ..\src\controller.cpp ..\src\diagnostic_log.cpp %mouse_split_core% ^
     /link /SUBSYSTEM:WINDOWS %mouse_split_link% comctl32.lib comdlg32.lib dwmapi.lib
 set "mouse_split_build_result=%errorlevel%"
 if "%mouse_split_build_result%"=="0" call :build_cli
@@ -58,6 +58,11 @@ cl.exe %mouse_split_flags% /Fe:platform-test.exe ..\tests\platform_test.cpp ^
     diagnostic_log.obj preferences.obj session.obj engine.obj input_model.obj inventory.obj interceptor.obj overlay.obj /link %mouse_split_link%
 if errorlevel 1 goto test_failed
 platform-test.exe
+if errorlevel 1 goto test_failed
+cl.exe %mouse_split_flags% /Fe:controller-test.exe ..\tests\controller_test.cpp ^
+    controller.obj diagnostic_log.obj preferences.obj session.obj desktop.obj engine.obj input_model.obj inventory.obj interceptor.obj overlay.obj /link %mouse_split_link%
+if errorlevel 1 goto test_failed
+controller-test.exe
 if errorlevel 1 goto test_failed
 cl.exe %mouse_split_flags% /Fe:win32-multiplex.exe ..\tests\win32-multiplex.cpp /link user32.lib gdi32.lib
 if errorlevel 1 goto test_failed

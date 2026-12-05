@@ -43,6 +43,7 @@ const wchar_t* kind_name(EventKind kind) {
     case EventKind::error: return L"erro";
     case EventKind::native_position: return L"cursor_nativo";
     case EventKind::step_marker: return L"etapa_manual";
+    case EventKind::mapped_position: return L"cursor_mapeado";
     }
     return L"";
 }
@@ -134,11 +135,11 @@ void export_diagnostic_csv(const std::filesystem::path& path, const TraceSnapsho
     output << "\xef\xbb\xbf"
               "sequencia,tempo_ms,tipo,mouse,x,y,movimento_raw,cursor_moveu,botoes_press,botoes_soltos,"
               "roda_v,roda_h,decisao,enviados,hook_bloqueados,hook_movimento,hook_botoes,hook_roda,"
-              "hook_eco,hook_externo,descricao\r\n";
+              "hook_eco,hook_externo,descricao,overlay_envios,overlay_media_ms,overlay_pico_ms\r\n";
     if (snapshot.first != 0) {
         output << "0,0,retencao" << std::string(18, ',')
                << csv_text(L"Eventos anteriores substituídos pelo limite do log: " +
-                           std::to_wstring(snapshot.first)) << "\r\n";
+                           std::to_wstring(snapshot.first)) << ",,,\r\n";
     }
     auto sequence = snapshot.first;
     for (const auto& event : snapshot.events) {
@@ -158,7 +159,8 @@ void export_diagnostic_csv(const std::filesystem::path& path, const TraceSnapsho
                << ',' << utf8(disposition_name(event.disposition)) << ',' << event.submitted
                << ',' << event.blocked << ',' << event.blocked_movement << ',' << event.blocked_button
                << ',' << event.blocked_wheel << ',' << event.acknowledged << ',' << event.foreign
-               << ',' << csv_text(describe_event(event)) << "\r\n";
+               << ',' << csv_text(describe_event(event)) << ',' << event.visual_submissions
+               << ',' << event.mean_overlay_ms << ',' << event.peak_overlay_ms << "\r\n";
     }
     output.close();
 }

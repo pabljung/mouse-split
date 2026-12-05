@@ -11,6 +11,8 @@ struct ModelDevice {
     Bounds bounds;
     int sensitivity_milli = 1000;
     bool swap_buttons = false;
+    // Empty means the legacy single-monitor policy in bounds.
+    std::vector<Bounds> allowed;
 };
 
 struct InputSample {
@@ -50,8 +52,11 @@ public:
     Dispatch disconnect(std::size_t device);
     void reconnect(std::size_t device);
     void set_bounds(std::size_t device, Bounds bounds);
+    void set_allowed(std::size_t device, std::vector<Bounds> allowed);
     void set_desktop(Bounds desktop, Bounds primary);
     Point position(std::size_t device) const;
+    void seed_positions(Point native_position, Bounds native_monitor);
+    bool can_move_native(std::size_t device) const noexcept;
     Dispatch release_all() const;
     std::size_t size() const noexcept;
 

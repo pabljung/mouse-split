@@ -1,6 +1,7 @@
 #include "inventory.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <exception>
 #include <system_error>
 #include <utility>
@@ -38,9 +39,14 @@ BOOL CALLBACK collect_monitor(HMONITOR handle, HDC, LPRECT, LPARAM context) noex
         if (EnumDisplayDevicesW(info.szDevice, 0, &display, EDD_GET_DEVICE_INTERFACE_NAME)) {
             identity = display.DeviceID;
         }
+        DEVMODEW mode{};
+        mode.dmSize = sizeof(mode);
+        const auto refresh = EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode) &&
+                             (mode.dmFields & DM_DISPLAYFREQUENCY) && mode.dmDisplayFrequency > 1
+            ? static_cast<unsigned>(mode.dmDisplayFrequency) : 0u;
         result.monitors.push_back(
             {info.rcMonitor, info.szDevice, (info.dwFlags & MONITORINFOF_PRIMARY) != 0,
-             std::move(identity)});
+             std::move(identity), refresh});
     } catch (...) {
         result.exception = std::current_exception();
         return FALSE;
@@ -49,6 +55,14 @@ BOOL CALLBACK collect_monitor(HMONITOR handle, HDC, LPRECT, LPARAM context) noex
 }
 
 } // namespace
+
+bool read_mouse_input(HRAWINPUT handle, RAWINPUT& packet) noexcept {
+    UINT size = sizeof(packet);
+    const auto read = GetRawInputData(handle, RID_INPUT, &packet, &size, sizeof(RAWINPUTHEADER));
+    return read != static_cast<UINT>(-1) &&
+           read >= offsetof(RAWINPUT, data) + sizeof(RAWMOUSE) &&
+           packet.header.dwType == RIM_TYPEMOUSE;
+}
 
 std::vector<Device> enumerate_mice() {
     for (int attempt = 0; attempt < 4; ++attempt) {

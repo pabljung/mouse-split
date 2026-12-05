@@ -20,6 +20,7 @@ struct Monitor {
     std::wstring name;
     bool primary;
     std::wstring identity;
+    unsigned refresh_hz = 0;
 };
 
 inline const std::wstring& monitor_key(const Monitor& monitor) noexcept {
@@ -28,5 +29,6 @@ inline const std::wstring& monitor_key(const Monitor& monitor) noexcept {
 
 std::vector<Device> enumerate_mice();
 std::vector<Monitor> enumerate_monitors();
+bool read_mouse_input(HRAWINPUT handle, RAWINPUT& packet) noexcept;
 
 } // namespace ms

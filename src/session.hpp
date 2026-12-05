@@ -14,7 +14,7 @@
 namespace ms {
 
 enum class RunMode { observe, suppression, switched };
-enum class EventKind { started, packet, hooks, stopped, error, native_position, step_marker };
+enum class EventKind { started, packet, hooks, stopped, error, native_position, step_marker, mapped_position };
 enum class Disposition { observed, submitted, discarded, ignored };
 
 inline constexpr std::size_t no_device = static_cast<std::size_t>(-1);
@@ -37,6 +37,13 @@ struct RunEvent {
     bool raw_movement = false;
     double peak_overlay_ms = 0;
     double peak_send_ms = 0;
+    std::uint64_t visual_submissions = 0;
+    double mean_overlay_ms = 0;
+};
+
+struct CursorIdentity {
+    std::wstring name;
+    bool show_name = false;
 };
 
 struct RunConfig {
@@ -44,9 +51,11 @@ struct RunConfig {
     unsigned seconds = 30;
     std::vector<Device> devices;
     std::vector<Monitor> monitors;
-    // One monitor index per device, all zero-based and explicit.
+    // Home/seed screen per device. Empty allowed_monitors preserves single-screen CLI/replay use.
     std::vector<std::size_t> mapping;
     std::vector<DeviceTuning> tuning;
+    std::vector<std::vector<std::size_t>> allowed_monitors;
+    std::vector<CursorIdentity> identities;
 };
 
 // Start one session at a time. Invoke on a worker thread with its own message

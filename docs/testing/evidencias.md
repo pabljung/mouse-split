@@ -1,5 +1,11 @@
 # Registro de evidências
 
+## 0.4.0 — interface Qt Quick
+
+Na execução local com Windows 11 build 26200, Qt 6.12.1 e MSVC x64, as interfaces Qt e Win32 enumeraram três origens Raw Input e duas telas. Os seis testes do CTest cobriram motor, replay, APIs da plataforma, controlador, janela Win32 e janela Qt. O teste Qt enviou eventos à janela QML para associar um mouse por arraste, releu a associação e as preferências de um arquivo temporário e iniciou e encerrou uma sessão de observação pelo caminho normal da interface.
+
+Foram capturadas as telas em temas claro e escuro, com janelas de 1040 × 744 e 780 × 600. O roteiro físico continua necessário para confirmar a correspondência entre os dois mouses e suas origens, desconexão e reconexão reais, DPI misto, movimentos simultâneos e entrega de cliques, rolagem e arraste a aplicações. O mecanismo de supressão e reinjeção segue experimental. [Validação física](sessao-assistida.md)
+
 ## 0.3.0 — mapa, perfis e replay
 
 O build MSVC x64 exercita o modelo compartilhado, retenção concorrente, persistência, captura e replay por CLI, parada com tráfego na fila, dois controles Win32 e smoke da janela, incluindo seleção no mapa e edição de preferências em memória. A CLI gravou e reabriu o inventário inicial de uma sessão sem eventos físicos. O trace de teste independente exercitou amostras não vazias.

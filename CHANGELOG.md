@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.0 — acesso por mouse e apresentação dos cursores
+
+- Cada mouse pode usar uma tela, todas as telas ou uma seleção. Vários mouses podem usar a mesma tela.
+- Apelido, cor e exibição do nome são gravados por dispositivo e perfil.
+- O mouse que conduz o ponteiro do Windows mantém um marcador de cor. Os cursores virtuais usam a forma observada na posição correspondente quando ela está disponível.
+- O agendamento dos overlays usa a taxa informada pelo monitor de destino. O diagnóstico registra submissões e latência interna separadamente dos eventos de entrada.
+
+## 0.4.1 — posição e interação dos cursores
+
+- As posições iniciais são calculadas a partir do ponteiro nativo em vez de começar no centro das telas quando a leitura do ponteiro está disponível.
+- O modo Separar mouses move o ponteiro nativo com o último mouse elegível e usa cursores desenhados para os demais. O clique e a rolagem vão à posição do dispositivo correspondente.
+- A tela inicial separa a prévia visual do teste interativo e indica associações que faltam.
+
+## 0.4.0 — Qt Quick
+
+- Interface Qt Quick com o mapa dos monitores como área principal, associação por arraste e navegação por teclado.
+- Preferências e diagnósticos em áreas próprias, com temas claro, escuro e automático.
+- Controlador C++ sem Qt para inventário, captura passiva e transferência da sessão.
+- Build CMake e distribuição portátil com as bibliotecas dinâmicas do Qt.
+
+## 0.3.2 — detecção automática
+
+- A visão geral detecta entradas de mouse ao abrir e atualiza a lista ao conectar ou desconectar.
+- Movimentos, cliques e rolagem destacam a origem sem iniciar uma sessão de teste.
+- A visão geral reúne identificação, associação e prévia dos cursores. Os ensaios ativos ficam em Diagnóstico.
+
 ## 0.3.1 — interface
 
 - Visão geral dedicada ao mapa, aos mouses e aos controles de entrada.

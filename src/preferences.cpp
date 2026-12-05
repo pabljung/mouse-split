@@ -73,7 +73,13 @@ void validate(const Preferences& preferences) {
     for (const auto& profile : preferences.profiles) {
         if (profile.name.empty()) invalid_preferences();
         for (const auto& entry : profile.devices) {
-            if (entry.first.empty() || !valid_tuning(entry.second.tuning)) invalid_preferences();
+            const auto& device = entry.second;
+            if (entry.first.empty() || !valid_tuning(device.tuning) ||
+                static_cast<unsigned>(device.access) > static_cast<unsigned>(MonitorAccess::selected) ||
+                (device.access == MonitorAccess::selected && device.allowed_monitors.empty())) invalid_preferences();
+            for (const auto& monitor : device.allowed_monitors) {
+                if (monitor.empty()) invalid_preferences();
+            }
         }
     }
 }
@@ -137,6 +143,23 @@ Preferences load_preferences(const std::filesystem::path& path) {
             }
             tuning.swap_buttons = swapped != 0;
             auto device = DevicePreferences{decode(name), decode(monitor), tuning};
+            // Version 1 files ended after the color. Keep their single-display policy.
+            device.access = MonitorAccess::single;
+            row >> std::ws;
+            if (!row.eof()) {
+                unsigned access, show_name;
+                std::size_t count;
+                if (!(row >> access >> show_name >> count) || access > 2 || show_name > 1 || count > max_file_size) {
+                    invalid_preferences();
+                }
+                device.access = static_cast<MonitorAccess>(access);
+                device.show_name = show_name != 0;
+                for (std::size_t index = 0; index < count; ++index) {
+                    std::string allowed;
+                    if (!(row >> std::quoted(allowed))) invalid_preferences();
+                    device.allowed_monitors.push_back(decode(allowed));
+                }
+            }
             if (!preferences.profiles.back().devices.emplace(decode(identity), std::move(device)).second) {
                 invalid_preferences();
             }
@@ -163,7 +186,12 @@ void save_preferences(const std::filesystem::path& path, const Preferences& pref
             contents << "device " << std::quoted(encode(entry.first)) << ' '
                      << std::quoted(encode(device.name)) << ' ' << std::quoted(encode(device.monitor))
                      << ' ' << device.tuning.sensitivity_milli << ' ' << device.tuning.swap_buttons
-                     << ' ' << device.tuning.color << '\n';
+                     << ' ' << device.tuning.color << ' ' << static_cast<unsigned>(device.access)
+                     << ' ' << device.show_name << ' ' << device.allowed_monitors.size();
+            for (const auto& monitor : device.allowed_monitors) {
+                contents << ' ' << std::quoted(encode(monitor));
+            }
+            contents << '\n';
         }
     }
     const std::string data = contents.str();

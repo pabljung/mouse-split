@@ -19,11 +19,26 @@ jobs:
       - name: Static analysis
         shell: cmd
         run: build.cmd --analyze
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.1'
+          arch: win64_msvc2022_64
+          modules: qtshadertools
+          cache: true
+      - name: Build Qt Quick application
+        shell: pwsh
+        run: |
+          cmake -S . -B build/qt -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/qt --config Release --parallel
+      - name: Test Qt Quick application
+        shell: pwsh
+        run: ctest --test-dir build/qt -C Release --output-on-failure
       - name: Package x64 preview
-        shell: cmd
-        run: package.cmd
+        shell: pwsh
+        run: .\package-qt.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: MouseSplit-0.3.1-win-x64
-          path: dist/MouseSplit-0.3.1-win-x64.*
+          name: MouseSplit-0.5.0-qt-win-x64
+          path: dist/MouseSplit-0.5.0-qt-win-x64.*
           if-no-files-found: error

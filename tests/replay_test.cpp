@@ -75,6 +75,19 @@ void independent_positions_and_mapping() {
           "old packet rejected");
 }
 
+void native_seed_respects_monitor_assignment() {
+    auto engine = model();
+    engine.seed_positions({1919, 0}, {0, 0, 1920, 1080});
+    const auto a = engine.position(0);
+    const auto b = engine.position(1);
+    const auto c = engine.position(2);
+    check(a.x == -1 && a.y == -1000 && b.x == 1919 && b.y == 0 &&
+              c.x == 3439 && c.y == -400, "all cursors start at equivalent monitor coordinates");
+    const auto moved = engine.apply(sample(2, 1, -10, 13));
+    check(moved.position.x == 3429 && moved.position.y == -387 && engine.position(1).x == b.x,
+          "first physical move starts at the seed without moving another cursor");
+}
+
 void scaling_buttons_and_topology() {
     auto configs = devices();
     configs[0].sensitivity_milli = 1500;
@@ -111,6 +124,39 @@ void scaling_buttons_and_topology() {
     // The model operates in physical pixels. Scale percentages belong to the
     // Win32 topology adapter, so a 150% display still has its true pixel bounds.
     check(engine.position(2).x > 1920, "physical pixel coordinate contract");
+}
+
+void per_device_region_policy() {
+    constexpr Bounds first{0, 0, 100, 100};
+    constexpr Bounds second{100, 0, 200, 100};
+    auto configs = std::vector<ModelDevice>{{first, 1000, false, {first, second}},
+                                             {first, 1000, false, {first}},
+                                             {second, 1000, false, {first, second}}};
+    InputModel engine(configs, {0, 0, 200, 100}, first);
+    engine.seed_positions({150, 40}, second);
+    check(engine.position(0).x == 150 && engine.position(1).x == 50,
+          "free policy seeds at native coordinate while restricted policy projects home");
+    engine.seed_positions({90, 40}, first);
+    check(engine.position(0).x == 90 && engine.position(1).x == 90,
+          "two physical devices may begin on the same monitor");
+    check(engine.apply(sample(0, 1, 30, 0)).position.x == 120,
+          "free mouse crosses into adjacent permitted monitor");
+    check(engine.apply(sample(1, 1, 30, 0)).position.x == 99,
+          "restricted mouse remains on its monitor");
+    check(engine.position(0).x == 120 && engine.position(1).x == 99,
+          "mouse positions remain independent on shared and separate displays");
+    engine.set_allowed(1, {first, second});
+    check(engine.apply(sample(1, 2, 30, 0)).position.x == 129,
+          "live permission update enables crossing without resetting position");
+    engine.set_allowed(0, {first});
+    check(engine.position(0).x == 99,
+          "live permission reduction clamps existing cursor to nearest allowed pixel");
+    auto absolute = sample(2, 1);
+    absolute.absolute = true;
+    absolute.virtual_desktop = true;
+    absolute.motion = {0, 0};
+    check(engine.apply(absolute).position.x == 0,
+          "absolute device motion uses nearest allowed region rather than home bounds");
 }
 
 void concurrency_and_failures() {
@@ -230,7 +276,9 @@ void polling_benchmark() {
 
 int main() {
     independent_positions_and_mapping();
+    native_seed_respects_monitor_assignment();
     scaling_buttons_and_topology();
+    per_device_region_policy();
     concurrency_and_failures();
     malformed_input();
     polling_benchmark();

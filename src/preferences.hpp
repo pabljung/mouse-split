@@ -9,6 +9,7 @@
 namespace ms {
 
 enum class Theme { automatic, light, dark };
+enum class MonitorAccess { single, all, selected };
 inline constexpr std::uint32_t automatic_color = 0x01000000;
 
 struct DeviceTuning {
@@ -21,6 +22,9 @@ struct DevicePreferences {
     std::wstring name;
     std::wstring monitor;
     DeviceTuning tuning;
+    MonitorAccess access = MonitorAccess::all;
+    std::vector<std::wstring> allowed_monitors;
+    bool show_name = false;
 };
 
 struct Profile {
