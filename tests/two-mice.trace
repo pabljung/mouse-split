@@ -1,0 +1,9 @@
+# MouseSplit model smoke scenario. It sends no Windows input.
+0 desktop -1920 0 1920 1080 -1920 0 0 1080
+0 bounds 0 -1920 0 0 1080
+0 bounds 1 0 0 1920 1080
+1000 sample 0 1 0 0 20 -5 1 0 0 0
+1000 sample 1 1 0 0 -9 4 1 0 0 0
+1001 sample 1 1 0 0 -9 4 1 0 0 0
+1002 sample 0 2 0 0 10 2 0 1 0 0
+1010 sample 1 2 0 0 4 -5 0 0 -120 0

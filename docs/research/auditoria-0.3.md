@@ -1,0 +1,28 @@
+# Auditoria técnica do MouseSplit 0.3.0
+
+O ponto de partida foi o executável 0.2.0, cujo teste de geometria e cuja observação Win32 em repouso passaram novamente antes das alterações. A revisão separou falhas reproduzíveis em código, hipóteses que o host permite testar e condições que dependem de entrada física. A aplicação continua rodando com os direitos do usuário.
+
+| Achado | Ação no 0.3.0 | Evidência ou limite |
+| --- | --- | --- |
+| A parada e a manutenção aguardavam `WM_TIMER`, que tem baixa prioridade. | Verificação de parada e tick no loop de mensagens, usando timer para acordar uma fila ociosa. O thread do hook também verifica prazo e heartbeat por espera Win32. | A fila cheia deixa de depender exclusivamente de `WM_TIMER`. O tempo físico de recuperação sob polling alto segue pendente. |
+| O encerramento da thread do hook dependia de `PostThreadMessage` e descartava seu resultado. | Evento de parada dedicado e espera que também atende a fila do hook. | Teste de criação e fim da observação exercita a thread. Entrada física ativa permanece fora do host. |
+| Movimento, posição e botão estavam duplicados entre o motor legado e as provas. | O adaptador Win32 e o replay usam o mesmo modelo de cursor e arbitragem. O adaptador mantém captura, composição e entrega Win32. | Testes de geometria, disputa, desconexão, ordenação e falhas simuladas. |
+| As consultas por nome de desktop eram repetidas para cada envio. | A guarda operacional usa `UOI_IO` no desktop da thread. O diagnóstico detalhado continua mostrando os dois nomes. | Rejeição dos modos ativos no desktop isolado. A operação ativa depende do desktop do usuário. |
+| Um aplicativo podia confinar o cursor depois da ativação e alterar o destino de um clique. | Rechecagem de confinamento antes de cada lote nativo e periodicamente durante um ensaio. | O teste de confinamento no meio da sessão depende de desktop ativo. Continua existindo uma janela entre consultar e enviar. |
+| Reordenar monitores e distinguir coleções idênticas exige chaves melhores que índices. | Preferências de mouse usam caminho da interface Raw Input, e as telas preferem identidade de interface do monitor. | Chaves não demonstram identidade física vitalícia. Troca de porta, receptor, driver ou ID ausente pode exigir nova associação. |
+| O CSV é uma janela, e o log poderia ser confundido com trace de sessão completa. | CSV marca retenção. A CLI oferece captura passiva e replay com limite próprio, coordenadas iniciais, pacotes brutos e sequência. | Captura de inventário sem eventos e reprodução exercitadas localmente. Estados modelados de falha estão no teste. |
+
+A remoção silenciosa de `WH_MOUSE_LL` continua estrutural. O callback deliberadamente não tenta correlacionar coordenada ou timestamp com o Raw Input. O motor encerra um ensaio diante de divergência agregada persistente entre bloqueios e atividade Raw Input, em ambas as direções. Essa heurística pode gerar falso positivo ou deixar passar a primeira ação. Sem atividade, não há sinal para detectar o hook silenciosamente removido. Uma soltura sintética pode falhar em troca de desktop ou por UIPI. Queda de processo encerra o hook e não garante a entrega de uma soltura a outro aplicativo. Um watchdog fora do processo teria visibilidade sobre heartbeat e vida do processo, sem um sinal confiável de hook removido. Encerrar com força também interromperia a soltura normal. A opção estudada foi manter a recuperação em uma thread independente e testar o contrato físico antes de ampliar o escopo. [WM_TIMER](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-timer), [LowLevelMouseProc](https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelmouseproc), [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+
+## Arquiteturas consideradas
+
+| Caminho | Identificação e supressão | Destino e recuperação |
+| --- | --- | --- |
+| Raw Input e DirectInput | Raw Input fornece a origem por coleção. DirectInput agrega mouse e não concede bloqueio seletivo do legado. | Úteis para aplicação cooperativa. A entrega nativa continua seguindo o Windows. |
+| Hook de baixo nível | Pode bloquear o caminho legado para a sessão, sem `hDevice` e sem notificação de remoção. | Hook temporário e watchdog reduzem o tempo de bloqueio. A garantia de entrega única permanece em aberto. |
+| Filtro HID ou classe de mouse | Um filtro antes da agregação pode preservar o contexto do dispositivo. A validação precisa cobrir transportes, hotplug e desligamento antes de liberar o pacote do driver. | Pode garantir passagem nativa no próprio caminho quando o consumidor falha, sob um contrato de timeout verificado. Exige assinatura, instalação e manutenção. UMDF não pode ser filtro de classe. |
+| Virtual HID Framework | Permite publicar HID virtual. O destino continua recebendo eventos pelo pipeline de classe correspondente. | Mais dispositivos virtuais não criam automaticamente mais cursores e capturas Win32. Requer driver. |
+| Synthetic Pointer Input | Injeta toque ou caneta e, em APIs recentes, touchpad. O ensaio de criação rejeitou `PT_MOUSE`. | Depende do contrato de gesto do aplicativo. A aceitação do handle não comprova interação. |
+| Comandos por janela | Controles cooperativos podem manter sua própria seleção e rolagem. Mensagens brutas de mouse continuam sob o modelo de captura compartilhada. | O ensaio com dois controles `EDIT` reproduziu a troca de captura. Compatibilidade só pode ser declarada por classe e comportamento alvo. |
+
+[Pesquisa clean-room](mousemux-clean-room.md), [ensaios Multiplex](multiplex-experiments.md), [investigação de interceptação](interceptacao.md)

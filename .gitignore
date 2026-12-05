@@ -1,0 +1,7 @@
+/.rcs/
+/build/
+/dist/
+*.obj
+*.pdb
+*.ilk
+*.user
