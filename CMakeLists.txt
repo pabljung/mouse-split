@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(MouseSplit VERSION 0.5.0 LANGUAGES CXX)
+project(MouseSplit VERSION 0.6.0 LANGUAGES CXX)
 
 if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "MouseSplit requires Windows and the MSVC toolchain.")
@@ -13,53 +13,74 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(mousesplit_core STATIC
-    src/desktop.cpp src/engine.cpp src/input_model.cpp src/inventory.cpp
-    src/interceptor.cpp src/overlay.cpp src/preferences.cpp src/session.cpp)
+    src/core/engine.cpp
+    src/core/input_model.cpp
+    src/platform/win32/desktop.cpp
+    src/platform/win32/interceptor.cpp
+    src/platform/win32/inventory.cpp
+    src/platform/win32/overlay.cpp
+    src/platform/win32/preferences.cpp
+    src/platform/win32/session.cpp)
+target_include_directories(mousesplit_core PUBLIC src)
 target_compile_definitions(mousesplit_core PUBLIC
     UNICODE _UNICODE NOMINMAX _WIN32_WINNT=0x0A00)
 target_compile_options(mousesplit_core PUBLIC /utf-8 /permissive-)
 target_compile_options(mousesplit_core PRIVATE /W4 /WX)
 target_link_libraries(mousesplit_core PUBLIC user32 gdi32 wtsapi32 shell32 ole32 advapi32 uuid)
 
-add_library(mousesplit_controller STATIC src/controller.cpp src/diagnostic_log.cpp)
+add_library(mousesplit_controller STATIC src/application/controller.cpp src/application/diagnostic_log.cpp)
 target_compile_options(mousesplit_controller PRIVATE /W4 /WX)
 target_link_libraries(mousesplit_controller PUBLIC mousesplit_core)
 
 function(mousesplit_manifest target name)
-    set(manifest "${CMAKE_CURRENT_SOURCE_DIR}/src/${name}.manifest")
+    set(manifest "${CMAKE_CURRENT_SOURCE_DIR}/assets/windows/${name}.manifest")
     target_sources(${target} PRIVATE "${manifest}")
     target_link_options(${target} PRIVATE /MANIFESTUAC:NO)
 endfunction()
 
-add_executable(MouseSplit-cli src/main.cpp src/replay.cpp)
+add_executable(MouseSplit-cli src/frontends/cli/main.cpp src/frontends/cli/replay.cpp)
 target_compile_definitions(MouseSplit-cli PRIVATE MOUSESPLIT_CLI)
 target_link_libraries(MouseSplit-cli PRIVATE mousesplit_core)
 mousesplit_manifest(MouseSplit-cli MouseSplit)
 
 if(MOUSESPLIT_LEGACY_GUI)
-    add_executable(MouseSplit-legacy WIN32 src/gui.cpp)
+    add_executable(MouseSplit-legacy WIN32 src/frontends/legacy/gui.cpp)
     target_link_libraries(MouseSplit-legacy PRIVATE mousesplit_controller comctl32 comdlg32 dwmapi)
     mousesplit_manifest(MouseSplit-legacy MouseSplit)
 endif()
 
 if(MOUSESPLIT_QT)
-    add_library(mousesplit_workspace STATIC src/workspace.cpp)
+    enable_language(RC)
+    add_library(mousesplit_workspace STATIC src/application/workspace.cpp)
     target_link_libraries(mousesplit_workspace PUBLIC mousesplit_controller shcore)
     target_compile_options(mousesplit_workspace PRIVATE /W4 /WX)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2)
     qt_standard_project_setup(REQUIRES 6.8)
-    qt_add_executable(MouseSplit WIN32 src/qt_main.cpp)
-    target_include_directories(MouseSplit PRIVATE src)
+    qt_add_executable(MouseSplit WIN32
+        src/frontends/qt/qt_main.cpp
+        src/frontends/qt/smoke_test.cpp
+        assets/windows/MouseSplit.rc)
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/mousesplit-version.txt" CONTENT "${PROJECT_VERSION}\n")
+    target_compile_definitions(MouseSplit PRIVATE MOUSESPLIT_VERSION="${PROJECT_VERSION}")
+    target_include_directories(MouseSplit PRIVATE assets/windows src/frontends/qt)
     target_link_libraries(MouseSplit PRIVATE mousesplit_workspace Qt6::Quick Qt6::QuickControls2 comdlg32)
     mousesplit_manifest(MouseSplit MouseSplitQt)
 
-    file(GLOB_RECURSE qml_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "qml/*.qml")
+    set(qml_files
+        Main.qml Design.qml
+        appearance/AppearancePanel.qml appearance/AppearanceSlider.qml appearance/CursorPreview.qml
+        controls/ActionButton.qml controls/AppComboBox.qml controls/AppIcon.qml
+        controls/AppSwitch.qml controls/AppTextField.qml controls/ToastHost.qml
+        pages/DiagnosticsPage.qml)
+    list(TRANSFORM qml_files PREPEND "src/frontends/qt/qml/")
     foreach(qml_file IN LISTS qml_files)
-        string(REGEX REPLACE "^qml/" "" qml_alias "${qml_file}")
+        # Source folders may differ while the QML types share the MouseSplit module.
+        get_filename_component(qml_alias "${qml_file}" NAME)
         set_source_files_properties("${qml_file}" PROPERTIES QT_RESOURCE_ALIAS "${qml_alias}")
     endforeach()
     qt_add_qml_module(MouseSplit URI MouseSplit VERSION 1.0 QML_FILES ${qml_files}
-        SOURCES src/qt_bridge.cpp src/qt_bridge.hpp)
+        SOURCES src/frontends/qt/qt_bridge.cpp src/frontends/qt/qt_bridge.hpp)
+    qt_add_resources(MouseSplit branding PREFIX "/branding" BASE "assets" FILES assets/app-icon.png)
 
     install(TARGETS MouseSplit RUNTIME DESTINATION .)
     qt_generate_deploy_qml_app_script(TARGET MouseSplit OUTPUT_SCRIPT deploy_qml
@@ -86,6 +107,7 @@ endif()
 
 install(TARGETS MouseSplit-cli RUNTIME DESTINATION .)
 install(FILES LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md DESTINATION .)
+install(FILES assets/app-icon.svg DESTINATION assets)
 install(DIRECTORY docs/ DESTINATION docs)
 
 include(CTest)
@@ -96,7 +118,7 @@ if(BUILD_TESTING)
     target_link_libraries(engine-test PRIVATE mousesplit_core)
     add_test(NAME engine COMMAND engine-test)
 
-    add_executable(replay-test tests/replay_test.cpp src/replay.cpp)
+    add_executable(replay-test tests/replay_test.cpp src/frontends/cli/replay.cpp)
     target_link_libraries(replay-test PRIVATE mousesplit_core)
     add_test(NAME replay COMMAND replay-test)
 

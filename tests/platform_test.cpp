@@ -1,5 +1,5 @@
-#include "../src/diagnostic_log.hpp"
-#include "../src/preferences.hpp"
+#include "application/diagnostic_log.hpp"
+#include "platform/win32/preferences.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -27,6 +27,17 @@ void preferences() {
     settings.selected = 1;
     settings.profiles[1].devices[L"\\\\?\\HID#ABC"] =
         {L"Mouse Canhoto Á", L"tela-negativa", {1750, true, 0x112233}};
+    auto& appearance = settings.profiles[1].devices.begin()->second.appearance;
+    appearance.scale_percent = 175;
+    appearance.opacity_percent = 72;
+    appearance.outline_width = 3;
+    appearance.outline_color = 0xabc123;
+    appearance.style = 2;
+    appearance.name_size = 19;
+    appearance.name_opacity_percent = 60;
+    appearance.name_position = 3;
+    appearance.shadow = true;
+    appearance.click_highlight = true;
     ms::save_preferences(path, settings);
     auto loaded = ms::load_preferences(path);
     expect(loaded.selected == 1 && loaded.theme == ms::Theme::dark &&
@@ -35,6 +46,28 @@ void preferences() {
     expect(device.name == L"Mouse Canhoto Á" && device.monitor == L"tela-negativa" &&
            device.tuning.sensitivity_milli == 1750 && device.tuning.swap_buttons &&
            device.tuning.color == 0x112233, "device round-trip");
+    const auto& saved_appearance = device.appearance;
+    expect(saved_appearance.scale_percent == 175 && saved_appearance.opacity_percent == 72 &&
+           saved_appearance.outline_width == 3 && saved_appearance.outline_color == 0xabc123 &&
+           saved_appearance.style == 2 && saved_appearance.name_size == 19 &&
+           saved_appearance.name_opacity_percent == 60 && saved_appearance.name_position == 3 &&
+           saved_appearance.shadow && saved_appearance.click_highlight, "appearance round-trip");
+
+    // Both old device rows, with and without access policy, keep safe visual defaults.
+    {
+        std::ofstream old(path, std::ios::binary | std::ios::trunc);
+        old << "MouseSplit preferences 1\nstate 0 0\nprofile \"Default\"\n"
+               "device \"legacy1\" \"One\" \"display\" 1000 0 16777216\n"
+               "device \"legacy2\" \"Two\" \"display\" 1000 0 16777216 1 1 0\n";
+    }
+    const auto legacy = ms::load_preferences(path);
+    expect(legacy.profiles[0].devices.at(L"legacy1").access == ms::MonitorAccess::single &&
+           legacy.profiles[0].devices.at(L"legacy2").access == ms::MonitorAccess::all &&
+           legacy.profiles[0].devices.at(L"legacy2").show_name &&
+           legacy.profiles[0].devices.at(L"legacy1").appearance.scale_percent == 100 &&
+           legacy.profiles[0].devices.at(L"legacy2").appearance.name_size == 14,
+           "legacy appearance defaults");
+    ms::save_preferences(path, settings);
 
     settings.profiles[1].devices.begin()->second.tuning.sensitivity_milli = 0;
     bool rejected = false;
@@ -46,6 +79,12 @@ void preferences() {
     expect(rejected, "invalid tuning was rejected");
     expect(ms::load_preferences(path).profiles[1].devices.begin()->second.tuning.sensitivity_milli ==
            1750, "failed save preserved the previous version");
+    settings.profiles[1].devices.begin()->second.tuning.sensitivity_milli = 1750;
+    settings.profiles[1].devices.begin()->second.appearance.scale_percent = 201;
+    rejected = false;
+    try { ms::save_preferences(path, settings); }
+    catch (const std::runtime_error&) { rejected = true; }
+    expect(rejected, "invalid appearance was rejected");
     settings.selected = 0;
     settings.profiles.pop_back();
     ms::save_preferences(path, settings);

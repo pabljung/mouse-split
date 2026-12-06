@@ -1,4 +1,4 @@
-#include "../src/replay.hpp"
+#include "frontends/cli/replay.hpp"
 
 #include <chrono>
 #include <cstdlib>

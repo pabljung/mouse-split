@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>MouseSplit</title>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#19212D"/>
+  <path d="M13 12v34l8-8 6.5 14 8-3.6-6.5-13.4h11z" fill="#67DDCB" stroke="#19212D" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M35 10v32l7.5-7.5 6.2 13.2 7.4-3.4-6.2-12.8H60z" fill="#A7ACFF" stroke="#19212D" stroke-width="2" stroke-linejoin="round"/>
+</svg>

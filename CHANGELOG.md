@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 — aparência dos cursores e refinamento visual
+
+- Editor por mouse com presets, prévia contextual, cor, escala, opacidade, contorno, estilo, rótulo, sombra, destaque de clique e restauração da aparência.
+- Estados de conexão e configuração, feedback de operações e erros, e controles Qt refinados nos temas claro e escuro.
+- Ícone original no aplicativo, bandeja e executável. Preferências antigas continuam legíveis.
+
 ## 0.5.0 — acesso por mouse e apresentação dos cursores
 
 - Cada mouse pode usar uma tela, todas as telas ou uma seleção. Vários mouses podem usar a mesma tela.

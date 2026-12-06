@@ -1,10 +1,10 @@
 # Experimento de mensagens diretas em dois controles Win32
 
-Em 28/11/2026, executamos [win32-multiplex.cpp](../../tests/win32-multiplex.cpp) no Windows 11 build 26200, em um desktop de teste. O programa cria duas janelas superiores, cada uma com um controle EDIT multilinha padrão, e envia mensagens apenas aos próprios HWNDs. Ele não registra Raw Input, hook ou driver e não injeta entrada no fluxo global. O objetivo é medir comandos endereçados ao controle e o resultado de dois arrastes de mouse sobrepostos.
+Em 28/11/2026, executamos [win32-multiplex.cpp](../../tests/experiments/win32-multiplex.cpp) no Windows 11 build 26200, em um desktop de teste. O programa cria duas janelas superiores, cada uma com um controle EDIT multilinha padrão, e envia mensagens apenas aos próprios HWNDs. Ele não registra Raw Input, hook ou driver e não injeta entrada no fluxo global. O objetivo é medir comandos endereçados ao controle e o resultado de dois arrastes de mouse sobrepostos.
 
 ## Reprodução
 
-No terminal x64 Native Tools for Visual Studio, compile tests/win32-multiplex.cpp em C++17 com MSVC, user32.lib e gdi32.lib, usando /W4 /WX. O comando completo é `cl /nologo /std:c++17 /permissive- /utf-8 /W4 /WX /EHsc /MT /DUNICODE /D_UNICODE /DNOMINMAX /D_WIN32_WINNT=0x0A00 /Fe:build\win32-multiplex.exe tests\win32-multiplex.cpp /link user32.lib gdi32.lib`. Depois execute `build\win32-multiplex.exe`.
+No terminal x64 Native Tools for Visual Studio, compile tests/experiments/win32-multiplex.cpp em C++17 com MSVC, user32.lib e gdi32.lib, usando /W4 /WX. O comando completo é `cl /nologo /std:c++17 /permissive- /utf-8 /W4 /WX /EHsc /MT /DUNICODE /D_UNICODE /DNOMINMAX /D_WIN32_WINNT=0x0A00 /Fe:build\win32-multiplex.exe tests\experiments\win32-multiplex.cpp /link user32.lib gdi32.lib`. Depois execute `build\win32-multiplex.exe`.
 
 O processo imprime a seleção de caracteres de cada caixa, a janela que detém a captura e a primeira linha visível depois de rolagem direta. Sai com código 1 se o controle recusar seleção ou rolagem independente. As posições de caracteres são convertidas em coordenadas internas por EM_POSFROMCHAR. EM_GETSEL lê o estado final de cada controle. GetCapture e GetFocus leem os estados da thread do teste. [EM_POSFROMCHAR](https://learn.microsoft.com/en-us/windows/win32/controls/em-posfromchar), [EM_GETSEL](https://learn.microsoft.com/en-us/windows/win32/controls/em-getsel), [GetCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getcapture)
 

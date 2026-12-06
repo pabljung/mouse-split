@@ -1,6 +1,8 @@
 # MouseSplit
 
-O MouseSplit 0.5.0 é uma prévia open source para identificar mouses e configurar onde cada um pode se mover. A interface Qt Quick é compatível com Windows 10 1809 ou posterior e Windows 11, em x64. A validação de interações independentes em programas reais continua aberta.
+<img src="assets/app-icon.svg" width="64" height="64" alt="Ícone do MouseSplit">
+
+O MouseSplit 0.6.0 é uma prévia open source para identificar mouses, ajustar a aparência de cada ponteiro virtual e configurar onde ele pode se mover. A interface Qt Quick é compatível com Windows 10 1809 ou posterior e Windows 11, em x64. A validação de interações independentes em programas reais continua aberta.
 
 | Modo | Situação |
 | --- | --- |
@@ -13,7 +15,7 @@ O MouseSplit 0.5.0 é uma prévia open source para identificar mouses e configur
 
 ## Primeira execução
 
-Extraia todo o ZIP portátil e abra **MouseSplit.exe** pelo Explorer como usuário padrão. Em **Início**, mova um mouse de cada vez para identificar a entrada dele. Um mouse novo pode acessar todas as telas. Arraste-o até um monitor para restringir o acesso ou escolha um conjunto em **Configurações → Por mouse**. A mesma área permite salvar apelido, cor e a exibição do nome junto ao ponteiro. **Separar mouses** inicia o teste e **Ctrl+Alt+F10** restaura a entrada nativa.
+Extraia todo o ZIP portátil e abra **MouseSplit.exe** pelo Explorer como usuário padrão. Em **Início**, mova um mouse de cada vez para identificar a entrada dele. Um mouse novo pode acessar todas as telas. Arraste-o até um monitor para restringir o acesso ou escolha um conjunto em **Configurações → Por mouse**. Nessa área, escolha um preset ou ajuste cor, tamanho, transparência, contorno, nome e efeitos com uma prévia de cada estilo. Salve para usar a aparência na próxima sessão. **Separar mouses** inicia o teste e **Ctrl+Alt+F10** restaura a entrada nativa.
 
 Use a aba **Diagnóstico** para os testes e a exportação de CSV. O painel **Desktop de entrada** informa se o processo está no mesmo desktop que recebe a entrada. [Instalação](docs/instalacao.md) · [Roteiro de sessão assistida](docs/testing/sessao-assistida.md) · [Pesquisa sobre o erro 5](docs/research/desktop-acesso.md)
 
@@ -33,6 +35,7 @@ Instale CMake 3.25 ou superior, Qt 6.8 ou superior e MSVC x64. A CI usa Qt 6.12.
 - [MouseMux observado no host](docs/research/mousemux-clean-room.md) e [auditoria 0.3.0](docs/research/auditoria-0.3.md)
 - [Captura e replay](docs/testing/replay.md) e [medições 0.3.0](docs/testing/performance-0.3.md)
 - [Cadência e latência dos overlays em 0.5.0](docs/testing/cursor-performance.md)
+- [Comparação de desempenho do overlay em 0.6.0](docs/testing/polish-performance.md)
 - [Interações simultâneas e Multiplex](docs/research/multiplex.md)
 - [Arquitetura](docs/architecture/arquitetura.md) e [decisão de entrada](docs/adr/0001-entrada.md)
 - [Validação manual](docs/testing/validacao.md), [evidências obtidas](docs/testing/evidencias.md) e [compatibilidade](docs/compatibility/matriz.md)

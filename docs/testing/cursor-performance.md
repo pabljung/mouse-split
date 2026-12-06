@@ -2,7 +2,7 @@
 
 ## Escopo e resultado
 
-O teste `tests/overlay_benchmark.cpp` exercita `Overlay::show` em uma janela fora da área de todos os monitores. A bancada mede **submissões à API Win32** e calcula a espera de pacotes **sintéticos** periódicos de 1.000 Hz. A latência física e os quadros efetivamente exibidos pelo DWM exigem instrumentação própria.
+O teste `tests/experiments/overlay_benchmark.cpp` exercita `Overlay::show` em uma janela fora da área de todos os monitores. A bancada mede **submissões à API Win32** e calcula a espera de pacotes **sintéticos** periódicos de 1.000 Hz. A latência física e os quadros efetivamente exibidos pelo DWM exigem instrumentação própria.
 
 No computador usado nesta execução, o temporizador antigo de 16 ms produziu cerca de 38–39 submissões/s, com intervalo mediano de cerca de 30,5 ms. O temporizador de alta resolução, rearmado após cada submissão, produziu cerca de 59, 137 e 222 submissões/s para alvos de 60, 144 e 240 Hz. O teste isola o efeito da temporização. O temporizador e o custo da submissão ainda acrescentam atraso em relação ao período nominal.
 
@@ -39,11 +39,11 @@ Em duas execuções adicionais de 10 segundos com o overlay anterior e timer ant
 
 ## Reproduzir
 
-Salve uma versão anterior de `src/overlay.cpp` e `src/overlay.hpp` em `build/measurement-baseline/`. No prompt MSVC x64, a partir da raiz:
+Salve uma versão anterior de `src/platform/win32/overlay.cpp` e `src/platform/win32/overlay.hpp` em `build/measurement-baseline/`. No prompt MSVC x64, a partir da raiz:
 
 ```bat
-cl /nologo /std:c++17 /permissive- /utf-8 /W4 /WX /EHsc /O2 /MD /DUNICODE /D_UNICODE /DNOMINMAX /DBASELINE_OVERLAY /Fe:build\measurement-baseline\overlay-benchmark-baseline.exe tests\overlay_benchmark.cpp build\measurement-baseline\overlay.cpp /link user32.lib gdi32.lib psapi.lib
-cl /nologo /std:c++17 /permissive- /utf-8 /W4 /WX /EHsc /O2 /MD /DUNICODE /D_UNICODE /DNOMINMAX /Fe:build\measurement-baseline\overlay-benchmark-current.exe tests\overlay_benchmark.cpp src\overlay.cpp /link user32.lib gdi32.lib psapi.lib
+cl /nologo /std:c++17 /permissive- /utf-8 /W4 /WX /EHsc /O2 /MD /DUNICODE /D_UNICODE /DNOMINMAX /DBASELINE_OVERLAY /Fe:build\measurement-baseline\overlay-benchmark-baseline.exe tests\experiments\overlay_benchmark.cpp build\measurement-baseline\overlay.cpp /link user32.lib gdi32.lib psapi.lib
+cl /nologo /std:c++17 /permissive- /utf-8 /W4 /WX /EHsc /O2 /MD /DUNICODE /D_UNICODE /DNOMINMAX /Fe:build\measurement-baseline\overlay-benchmark-current.exe tests\experiments\overlay_benchmark.cpp src\platform\win32\overlay.cpp /link user32.lib gdi32.lib psapi.lib
 build\measurement-baseline\overlay-benchmark-baseline.exe baseline 60 4
 build\measurement-baseline\overlay-benchmark-baseline.exe waitable 144 4
 build\measurement-baseline\overlay-benchmark-current.exe waitable 144 4

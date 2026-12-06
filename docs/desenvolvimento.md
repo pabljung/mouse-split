@@ -10,6 +10,8 @@ ctest --test-dir build/qt -C Release --output-on-failure
 
 Com o gerador Visual Studio, os executáveis ficam em `build/qt/Release`. Para abrir `MouseSplit.exe` diretamente da compilação, inclua a pasta `bin` do kit Qt no `PATH` ou use o ZIP portátil. O teste `qt-gui` verifica o QML, a associação, a leitura das preferências gravadas em uma pasta temporária e o ciclo de observação. A CLI oferece `--inventory`, `--observe`, `--desktop` e replay. O procedimento físico cobre a entrega de eventos a aplicativos reais. [Validação assistida](testing/sessao-assistida.md)
 
+A [arquitetura Qt Quick](architecture/qt-quick.md) descreve onde ficam o motor, os adaptadores Win32, o estado da aplicação e os componentes de interface.
+
 Para testar a interface Win32 de referência e o motor sem o SDK do Qt, use `build.cmd --test` e `build.cmd --analyze`. Também é possível configurar o CMake com `-DMOUSESPLIT_QT=OFF -DMOUSESPLIT_LEGACY_GUI=ON`. Preserve a implementação de referência enquanto a validação física da nova interface estiver pendente.
 
 ## Saídas e diagnóstico
@@ -22,7 +24,7 @@ Em Switched, `submitted` conta registros inseridos por SendInput, `own` callback
 
 ```powershell
 .\package-qt.ps1 -BuildDirectory build/qt
-Get-FileHash .\dist\MouseSplit-0.5.0-qt-win-x64.zip -Algorithm SHA256
+Get-FileHash .\dist\MouseSplit-0.6.0-qt-win-x64.zip -Algorithm SHA256
 ```
 
 O CMake usa a ferramenta de implantação do Qt para reunir DLLs, plugins de plataforma e módulos QML. O script imprime o caminho da pasta pronta para executar e grava o ZIP e o SHA-256 em `dist/`. Verifique o executável a partir de uma pasta extraída com o SDK ausente do `PATH`. [Implantação do Qt para Windows](https://doc.qt.io/qt-6.12/windows-deployment.html)

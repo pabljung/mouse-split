@@ -11,6 +11,8 @@ O manifesto declara DPI Per-Monitor V2, disponível no Windows 10 1703 e posteri
 3. Clique em **Separar mouses** para testar movimento e cliques. **Prévia visual** exibe as posições virtuais com os cliques no ponteiro do Windows. Use **Parar** para voltar a editar as associações.
 4. Para registrar eventos e contadores, abra **Diagnóstico**, selecione **Observar** e clique em **Iniciar teste**. A exportação de CSV fica disponível após parar.
 
+Em **Início**, use **Personalizar** ao lado de um mouse para escolher um preset ou ajustar o visual na prévia. **Salvar alterações** grava a configuração no perfil. Inicie outra sessão para aplicá-la aos cursores. **Restaurar aparência** grava os valores padrão para o visual e mantém o apelido e o acesso a monitores.
+
 Cada linha corresponde a uma origem de entrada anunciada pelo Windows. Alguns periféricos expõem mais de uma origem. Se dois mouses compartilham uma única origem, o MouseSplit recebe os movimentos na mesma linha.
 
 O mapa também aceita arrastar uma linha até a tela desejada. A seção de perfis mantém nome, sensibilidade linear para movimento relativo, inversão de botões e cor por mouse. A inversão modifica somente as ações encaminhadas pelo Switched. Tema e perfis são locais ao usuário. O início com o Windows é opcional e abre com entrada nativa. [Chaves Run do Windows](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys)

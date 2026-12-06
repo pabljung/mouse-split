@@ -1,5 +1,5 @@
-#include "../src/controller.hpp"
-#include "../src/interceptor.hpp"
+#include "application/controller.hpp"
+#include "platform/win32/interceptor.hpp"
 
 #include <windows.h>
 

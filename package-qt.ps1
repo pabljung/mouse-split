@@ -9,6 +9,10 @@ if (-not [IO.Path]::IsPathRooted($BuildDirectory)) {
     $BuildDirectory = Join-Path $root $BuildDirectory
 }
 $build = (Resolve-Path -LiteralPath $BuildDirectory).Path
+$appVersion = (Get-Content -LiteralPath (Join-Path $build 'mousesplit-version.txt') -Raw).Trim()
+if ($appVersion -notmatch '^\d+\.\d+\.\d+$') {
+    throw 'A versão do MouseSplit registrada na compilação é inválida.'
+}
 $qtVersion = (Get-Content -LiteralPath (Join-Path $build 'qt-version.txt') -Raw).Trim()
 if ($qtVersion -notmatch '^6\.\d+\.\d+$') {
     throw 'A versão do Qt registrada na compilação é inválida.'
@@ -16,7 +20,7 @@ if ($qtVersion -notmatch '^6\.\d+\.\d+$') {
 $series = $qtVersion.Substring(0, $qtVersion.LastIndexOf('.'))
 $sources = "https://download.qt.io/official_releases/qt/$series/$qtVersion/submodules/"
 $dist = Join-Path $root 'dist'
-$bundle = 'MouseSplit-0.5.0-qt-win-x64'
+$bundle = "MouseSplit-$appVersion-qt-win-x64"
 $stage = Join-Path $root ('build/stage-qt-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $dist, $stage -Force | Out-Null
 & $CMake --install $build --config Release --prefix $stage
@@ -30,7 +34,7 @@ foreach ($file in 'MouseSplit.exe', 'MouseSplit-cli.exe', 'Qt6Core.dll', 'Qt6Qui
 }
 
 @"
-MouseSplit 0.5.0 — licença MIT. Veja LICENSE.
+MouseSplit $appVersion — licença MIT. Veja LICENSE.
 
 O executável carrega Qt $qtVersion dinamicamente como DLLs substituíveis.
 Qt é de The Qt Company Ltd. e de seus colaboradores e é fornecido sob LGPL v3
